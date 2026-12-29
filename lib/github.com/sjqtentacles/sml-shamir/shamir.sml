@@ -45,7 +45,8 @@ struct
       build (0, 1)
     end
 
-  structure Gf =
+  (* Arguments must be in 0..255; not checked here. *)
+  structure Field =
   struct
     fun add (a, b) = ixor (a, b)
 
@@ -56,6 +57,17 @@ struct
     fun inv a =
       if a = 0 then raise Shamir "GF(256) inverse of zero"
       else Array.sub (expT, (255 - Array.sub (logT, a)) mod 255)
+  end
+
+  (* The exported field operations, with their domain checked. *)
+  structure Gf =
+  struct
+    fun byte a =
+      if a >= 0 andalso a <= 255 then a
+      else raise Shamir "GF(256) element must be in 0..255"
+    fun add (a, b) = Field.add (byte a, byte b)
+    fun mul (a, b) = Field.mul (byte a, byte b)
+    fun inv a = Field.inv (byte a)
   end
 
   (* ---- splitting ---- *)
@@ -85,9 +97,9 @@ struct
             if p > degree then acc
             else
               let
-                val acc' = Gf.add (acc, Gf.mul (coeff (j, p), xp))
+                val acc' = Field.add (acc, Field.mul (coeff (j, p), xp))
               in
-                loop (p + 1, Gf.mul (xp, x), acc')
+                loop (p + 1, Field.mul (xp, x), acc')
               end
         in
           loop (1, x, secretByte j)
@@ -105,8 +117,12 @@ struct
     let
       val () = case shares of [] => raise Shamir "no shares supplied" | _ => ()
       val xs = List.map #1 shares
-      val () = if List.exists (fn x => x = 0) xs
-               then raise Shamir "share index 0 is invalid" else ()
+      val () = if List.exists (fn x => x < 1 orelse x > 255) xs
+               then raise Shamir "share index must be in 1..255" else ()
+      fun distinct [] = true
+        | distinct (x :: rest) =
+            not (List.exists (fn y => y = x) rest) andalso distinct rest
+      val () = if distinct xs then () else raise Shamir "duplicate share index"
       val len =
         case shares of
             (_, s) :: rest =>
@@ -125,12 +141,12 @@ struct
               fun prod ([], num, den) = (num, den)
                 | prod ((xm, _) :: rest, num, den) =
                     if xm = xi then prod (rest, num, den)
-                    else prod (rest, Gf.mul (num, xm),
-                                     Gf.mul (den, Gf.add (xi, xm)))
+                    else prod (rest, Field.mul (num, xm),
+                                     Field.mul (den, Field.add (xi, xm)))
               val (num, den) = prod (shares, 1, 1)
-              val li = Gf.mul (num, Gf.inv den)
+              val li = Field.mul (num, Field.inv den)
             in
-              Gf.add (acc, Gf.mul (yi, li))
+              Field.add (acc, Field.mul (yi, li))
             end
         in
           List.foldl term 0 shares

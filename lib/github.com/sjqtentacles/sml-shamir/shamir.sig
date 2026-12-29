@@ -21,10 +21,12 @@ signature SHAMIR =
 sig
   (* Raised on invalid parameters (e.g. k < 1, k > n, n out of 1..255), on a
      `randomBytes` callback that returns too few bytes, or on malformed input
-     to `combine` (no shares, duplicate/zero indices, mismatched lengths). *)
+     to `combine` (no shares, duplicate indices, indices outside 1..255,
+     mismatched lengths). *)
   exception Shamir of string
 
-  (* GF(256) arithmetic, exposed for testing and reuse. *)
+  (* GF(256) arithmetic, exposed for testing and reuse. Arguments outside
+     0..255 raise Shamir. *)
   structure Gf :
   sig
     val add : int * int -> int   (* field addition (= XOR), 0..255 *)
@@ -49,7 +51,7 @@ sig
 
      Reconstructs the secret from a list of `(index, share)` pairs.  At least
      `k` correct shares are required; supplying exactly the original `k`
-     reproduces the secret.  Indices must be distinct and nonzero and all
+     reproduces the secret.  Indices must be distinct and in 1..255, and all
      shares equal in length. *)
   val combine : (int * string) list -> string
 end

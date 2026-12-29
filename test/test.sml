@@ -129,6 +129,38 @@ struct
                  (fn () => Shamir.combine [])
       val () = Harness.checkRaises "randomBytes too short raises"
                  (fn () => Shamir.split {secret = "abc", n = 3, k = 2, randomBytes = fn _ => ""})
+
+      fun rejects name f =
+        Harness.check name ((ignore (f ()); false) handle Shamir.Shamir _ => true | _ => false)
+      val () = Harness.section "combine: share indices"
+      val () = rejects "repeated share raises"
+                 (fn () => Shamir.combine [(1, "V"), (1, "V"), (2, "Y")])
+      val () = rejects "only one share, twice, raises"
+                 (fn () => Shamir.combine [(1, "V"), (1, "V")])
+      val () = rejects "one index, different shares, raises"
+                 (fn () => Shamir.combine [(2, "Y"), (1, "V"), (2, "Z")])
+      val () = rejects "index 0 raises" (fn () => Shamir.combine [(0, "a"), (1, "b")])
+      val () = rejects "index 256 raises" (fn () => Shamir.combine [(256, "a"), (1, "b")])
+      val () = rejects "index ~1 raises" (fn () => Shamir.combine [(~1, "a"), (1, "b")])
+      val () = rejects "single share with index 300 raises"
+                 (fn () => Shamir.combine [(300, "abc")])
+      val () = rejects "index 256 with empty shares raises"
+                 (fn () => Shamir.combine [(256, "")])
+      val all = Shamir.split {secret = "edge", n = 255, k = 2, randomBytes = fixedRandom}
+      val () = Harness.checkString "indices 1 and 255 are valid"
+                 ("edge", Shamir.combine [List.last all, hd all])
+
+      val () = Harness.section "GF(256) domain"
+      val () = rejects "add 256 raises" (fn () => Shamir.Gf.add (256, 1))
+      val () = rejects "add ~1 raises" (fn () => Shamir.Gf.add (1, ~1))
+      val () = rejects "mul 256 raises" (fn () => Shamir.Gf.mul (256, 1))
+      val () = rejects "mul 0 * 256 raises" (fn () => Shamir.Gf.mul (0, 256))
+      val () = rejects "mul ~1 raises" (fn () => Shamir.Gf.mul (1, ~1))
+      val () = rejects "inv 256 raises" (fn () => Shamir.Gf.inv 256)
+      val () = rejects "inv ~1 raises" (fn () => Shamir.Gf.inv ~1)
+      val () = Harness.checkInt "255 + 255 = 0" (0, Shamir.Gf.add (255, 255))
+      val () = Harness.checkInt "255 * inv 255 = 1"
+                 (1, Shamir.Gf.mul (255, Shamir.Gf.inv 255))
     in
       Harness.run ()
     end
