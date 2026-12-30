@@ -31,6 +31,7 @@ structure Shamir : sig
     val add : int * int -> int       (* = XOR *)
     val mul : int * int -> int
     val inv : int -> int             (* raises Shamir on 0 *)
+                                     (* all: raise Shamir outside 0..255 *)
   end
 
   val split   : {secret:string, n:int, k:int, randomBytes:int->string}
@@ -43,7 +44,7 @@ end
 (`|secret| * (k-1)`) and returns `n` pairs `(index, share)` with indices
 `1..n`; each share is the same length as the secret. `combine` takes any
 `k` (or more) of those pairs and rebuilds the secret. Indices must be distinct
-and nonzero. Invalid parameters raise `Shamir`.
+and in `1..255`. Invalid parameters raise `Shamir`.
 
 > **Security note.** The confidentiality of the scheme rests entirely on the
 > quality of `randomBytes`. In production pass a cryptographically secure RNG;
@@ -119,19 +120,19 @@ examples/
   demo.out       captured demo output
 test/
   harness.sml    shared assertion harness
-  test.sml       GF(256) vectors + Shamir property suite (41 checks)
+  test.sml       GF(256) vectors + Shamir property suite (59 checks)
   entry.sml / main.sml
 tools/polybuild  Poly/ML build wrapper
 ```
 
 ## Tests
 
-41 deterministic checks:
+59 deterministic checks:
 
 - **GF(256) arithmetic** — addition (XOR), the canonical FIPS-197
   multiplication examples (`{57}·{83}={C1}`, `{57}·{13}={FE}`, the `xtime`
   chain, `{53}·{CA}={01}`), and multiplicative inverse (`a · a⁻¹ = 1` for all
-  255 nonzero elements; `inv 0` raises).
+  255 nonzero elements; `inv 0` raises); arguments outside `0..255` raise.
 - **Deterministic split** — a hand-computed `2-of-2` vector with fixed bytes,
   and the same fixed bytes reproducing identical shares.
 - **Threshold round-trip** — every one of the C(5,3)=10 three-share subsets
@@ -139,8 +140,8 @@ tools/polybuild  Poly/ML build wrapper
 - **Independence** — no `k-1` subset reconstructs the secret.
 - **Multi-byte secrets** — empty, a full 256-byte block, a 32-byte key, and the
   edge thresholds `k=1` and `k=n`.
-- **Error handling** — `k>n`, `k<1`, `n>255`, empty `combine`, and a short
-  `randomBytes` callback all raise.
+- **Error handling** — `k>n`, `k<1`, `n>255`, empty `combine`, a short
+  `randomBytes` callback, and duplicate or out-of-range share indices all raise.
 
 Run `make all-tests` to verify identical output under both compilers.
 
